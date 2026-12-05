@@ -7,7 +7,7 @@ export const blank = () => ({
   sessions: [],  // { id, date, slot, done, ex: { [exId]: { sets: [{ w, r, rir, done }] } }, cardio: { min, km, hr, rpe, done }, rpe, min, sore, notes }
   checkins: [],  // { date, sleepH, sleep, energy, sore, stress, mood, rhr, hrv }
   body: [],      // { date, kg, bf }
-  daily: {},     // date → { kcal, protein, carbs, fat, water, steps }
+  daily: {},     // date → { steps }
   sets: {},      // exId → serii/sesiune ajustate de antrenor (progresia seriilor)
   thrLevel: 0,   // treapta de prag
   vo2Level: 0,

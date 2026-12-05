@@ -2,7 +2,7 @@
 import { load, save, blank, migrate } from './engine/store.js';
 import { iso, today, parseIso, addDays, mondayOf, esc, fmtDate, fmtMin, clamp, mean, MONTHS, DAYS_RO, e1rm, daysBetween } from './engine/util.js';
 import { macro, weekInfo, dayPlan, weekPlan, zones, latestWeight, PHASES, MODE_LABEL, bestE1 } from './engine/plan.js';
-import { readiness, readinessTrend, weekLoad, weekVolume, afterSession, nutritionTargets, bodyTrend, levelOf, sessionXp, insights, weekReport, roadmap } from './engine/coach.js';
+import { readiness, readinessTrend, weekLoad, weekVolume, afterSession, bodyTrend, levelOf, sessionXp, insights, weekReport, roadmap } from './engine/coach.js';
 import { EX, MUSCLES, LANDMARKS } from './data/exercises.js';
 import { PRINCIPLES, REFS } from './data/knowledge.js';
 import { line, bars, ring, gauge, spark } from './ui/charts.js';
@@ -38,7 +38,7 @@ const pn = (cls, inner, attrs = '') => `<section class="pn ${cls}" ${attrs}>${in
 const delta = (v, unit = '', good = 'down', digits = 1) => { if (v == null || !isFinite(v) || Math.abs(v) < 0.05) return '<span class="dl flat">—</span>'; const up = v > 0; const ok = good === 'down' ? !up : up; return `<span class="dl ${ok ? 'ok' : 'bad'}">${up ? '▲' : '▼'} ${up ? '+' : '−'}${Math.abs(v).toFixed(digits)}${unit}</span>`; };
 
 /* ───────── navigare ───────── */
-const TABS = [['home', 'home', 'Acasă'], ['train', 'dumb', 'Antrenament'], ['food', 'apple', 'Nutriție'], ['stats', 'bars', 'Analiză'], ['more', 'gear', 'Mai mult']];
+const TABS = [['home', 'home', 'Acasă'], ['train', 'dumb', 'Antrenament'], ['plan', 'map', 'Plan'], ['stats', 'bars', 'Analiză'], ['more', 'gear', 'Mai mult']];
 function nav() {
   const n = document.getElementById('nav'); n.hidden = !st.profile;
   n.innerHTML = `<div class="nav-in">${TABS.map(([k, ic, l]) => `<button data-a="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${I[ic]}<span>${l}</span></button>`).join('')}</div>`;
@@ -46,7 +46,7 @@ function nav() {
 function render(keep = false) {
   nav(); const y = scrollY;
   if (!st.profile) { main.innerHTML = onboarding(); return; }
-  main.innerHTML = { home: viewHome, train: viewTrain, food: viewFood, stats: viewStats, more: viewMore }[ui.tab]();
+  main.innerHTML = { home: viewHome, train: viewTrain, plan: () => viewPlanMacro(true), stats: viewStats, more: viewMore }[ui.tab]();
   if (keep) scrollTo(0, y); else { main.classList.remove('in'); void main.offsetWidth; main.classList.add('in'); }
   countUps();
 }
@@ -59,7 +59,7 @@ const head = (title, sub = '') => `<header class="phead"><div class="ph-logo">${
 
 /* ═════════════ ACASĂ ═════════════ */
 function viewHome() {
-  const p = st.profile; const lv = levelOf(st.xp); const bt = bodyTrend(st); const r = readiness(st); const n = nutritionTargets(st);
+  const p = st.profile; const lv = levelOf(st.xp); const bt = bodyTrend(st); const r = readiness(st);
   const dly = st.daily[today()] || {}; const mon = mondayOf(new Date()); const wl = weekLoad(st, mon); const plan = dayPlan(st, today(), r); const w = weekInfo(p);
   const kg = latestWeight(st); const bf = +(bt?.last?.bf || p.bf || 0);
   const trend = readinessTrend(st, 7); const hrvs = st.checkins.slice(-10).map((c) => +c.hrv || null);
@@ -78,7 +78,7 @@ function viewHome() {
   <section class="prof">
     <button class="avatar" data-a="more" data-v="profile"><img src="assets/avatar.webp" alt=""><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" class="av-t"/><circle cx="50" cy="50" r="46" class="av-p" style="stroke-dasharray:289;stroke-dashoffset:${289 * (1 - lv.into / lv.need)}" transform="rotate(-90 50 50)"/></svg><span class="lv">LV.${lv.level}</span></button>
     <div class="pr-t"><b>${esc(p.name || 'Atlet')} <i class="verif">${I.check}</i></b><small>Hybrid Athlete</small><div class="xpb"><i style="width:${(lv.into / lv.need) * 100}%"></i></div><small class="xpt">${st.xp.toLocaleString('ro-RO')} / ${lv.next.toLocaleString('ro-RO')} XP</small></div>
-    ${pn('bodyc', `<div><small>Grăsime</small><p>${bf ? `${num(bf, 1)}<em>%</em>` : '<b>—</b>'}</p>${delta(bt?.bfDelta, '%')}</div><div><small>Greutate</small><p>${kg ? `${num(kg, 1)}<em>kg</em>` : '<b>—</b>'}</p>${delta(bt?.kgDelta, ' kg')}</div>`, 'data-a="tab" data-v="food" role="button"')}
+    ${pn('bodyc', `<div><small>Grăsime</small><p>${bf ? `${num(bf, 1)}<em>%</em>` : '<b>—</b>'}</p>${delta(bt?.bfDelta, '%')}</div><div><small>Greutate</small><p>${kg ? `${num(kg, 1)}<em>kg</em>` : '<b>—</b>'}</p>${delta(bt?.kgDelta, ' kg')}</div>`, 'data-a="tab" data-v="stats" role="button"')}
   </section>
   <section class="hero">
     <img class="hero-img" src="assets/hero.webp" alt="">
@@ -90,23 +90,19 @@ function viewHome() {
   </section>
   <button class="start" data-a="tab" data-v="train"><span class="st-ic">${I.play}</span><span><b>${sess?.done ? 'SESIUNE GATA' : plan.rest ? 'ZI DE RECUPERARE' : sess ? 'CONTINUĂ ANTRENAMENTUL' : 'START TRAINING'}</b><small>${esc(plan.title)}${plan.min ? ` · ~${plan.min} min` : ''}</small></span><i class="st-ch">»</i></button>
   <div class="tiles">
-    ${tile('flame', 'Calorii', dly.kcal ? num(dly.kcal) : '<b>0</b>', `${Math.round(((dly.kcal || 0) / n.kcal) * 100)}% din țintă`, 'food')}
-    ${tile('dumb', 'Timp antrenament', `<b>${fmtMin(wl.minutes)}</b>`, `${doneW}/${plannedW} sesiuni`, 'stats')}
-    ${tile('steps', 'Pași', dly.steps ? num(dly.steps) : '<b>0</b>', `țintă ${(+p.steps || 10000).toLocaleString('ro-RO')}`, 'food')}
-    ${tile('drop', 'Hidratare', `<b>${((dly.water || 0) / 1000).toFixed(1)} <em>L</em></b>`, `din ${n.water} L`, 'food')}
+    ${tile('dumb', 'Timp antrenament', `<b>${fmtMin(wl.minutes)}</b>`, 'săptămâna asta', 'stats')}
+    ${tile('check', 'Sesiuni', `<b>${doneW}<em>/${plannedW}</em></b>`, 'făcute / planificate', 'plan')}
+    ${tile('steps', 'Pași', dly.steps ? num(dly.steps) : '<b>0</b>', `țintă ${(+p.steps || 10000).toLocaleString('ro-RO')}`, 'stats')}
+    ${tile('bolt', 'Încărcare', `<b>${Math.round(wl.load)}</b>`, 'RPE × minute', 'stats')}
   </div>
   ${ins ? `<button class="coachline ${ins.tone}" data-a="openCoach"><span class="cl-ic">${I.brain}</span><span><small>Antrenorul</small><b>${esc(ins.t)}</b><em>${esc(ins.s)}</em></span>${I.chev}</button>` : ''}
+  ${pn('wkprog', `<div class="pn-h">${I.bars}<b>Progres săptămânal</b><span>Săptămâna asta</span></div>${line(wkVals.map((v) => v ?? null), { w: 320, h: 120, labels: ['Lu', 'Ma', 'Mi', 'Jo', 'Vi', 'Sâ', 'Du'], max: 110, fmt: (v) => `${v}%` })}`)}
   <div class="duo">
-    ${pn('wkprog', `<div class="pn-h">${I.bars}<b>Progres săptămânal</b><span>Săptămâna asta</span></div>${line(wkVals.map((v) => v ?? null), { w: 300, h: 130, labels: ['Lu', 'Ma', 'Mi', 'Jo', 'Vi', 'Sâ', 'Du'], max: 110, fmt: (v) => `${v}%` })}`)}
-    ${pn('bcomp', `<div class="pn-h">${I.body}<b>Compoziție</b></div><img src="assets/body.webp" alt=""><dl><dt>Masă slabă</dt><dd>${kg && bf ? `${(kg * (1 - bf / 100)).toFixed(1)}<em>kg</em>` : '—'}</dd><dt>Grăsime</dt><dd>${bf ? `${bf.toFixed(1)}<em>%</em>` : '—'}</dd><dt>Țintă</dt><dd>${p.targetWeight ? `${p.targetWeight}<em>kg</em>` : '—'}</dd></dl>`, 'data-a="tab" data-v="food" role="button"')}
-  </div>
-  <div class="duo">
-    ${pn('nutri', `<div class="pn-h">${I.fork}<b>Nutriție</b><span>Azi</span></div><img class="food" src="assets/food.webp" alt=""><div class="nu">${ring((dly.kcal || 0) / n.kcal, { size: 92, stroke: 8, inner: `<b>${(dly.kcal || 0).toLocaleString('ro-RO')}</b><small>/ ${n.kcal.toLocaleString('ro-RO')}<br>kcal</small>` })}
-      <ul><li><i class="m p"></i>Proteine<b>${dly.protein || 0}g</b><small>/ ${n.protein}</small></li><li><i class="m c"></i>Carbohidrați<b>${dly.carbs || 0}g</b><small>/ ${n.carbs}</small></li><li><i class="m f"></i>Grăsimi<b>${dly.fat || 0}g</b><small>/ ${n.fat}</small></li></ul></div>`, 'data-a="tab" data-v="food" role="button"')}
+    ${pn('bcomp', `<div class="pn-h">${I.body}<b>Compoziție</b></div><img src="assets/body.webp" alt=""><dl><dt>Masă slabă</dt><dd>${kg && bf ? `${(kg * (1 - bf / 100)).toFixed(1)}<em>kg</em>` : '—'}</dd><dt>Grăsime</dt><dd>${bf ? `${bf.toFixed(1)}<em>%</em>` : '—'}</dd><dt>Țintă</dt><dd>${p.targetWeight ? `${p.targetWeight}<em>kg</em>` : '—'}</dd></dl>`, 'data-a="tab" data-v="stats" role="button"')}
     ${pn('recov', `<div class="pn-h">${I.heart}<b>Recuperare</b></div><div class="rc">${ring((r?.score ?? 0) / 100, { size: 88, stroke: 8, inner: `<b>${r ? r.score : '—'}<em>%</em></b><small>${r ? { green: 'OPTIM', amber: 'MEDIU', red: 'SCĂZUT' }[r.zone] : 'CHECK-IN'}</small>` })}
       <dl><dt>Somn</dt><dd>${lastC?.sleepH ? `${Math.floor(lastC.sleepH)}h ${String(Math.round((lastC.sleepH % 1) * 60)).padStart(2, '0')}m` : '—'}</dd><dt>Puls repaus</dt><dd>${lastC?.rhr ? `${lastC.rhr}<em>bpm</em>` : '—'}</dd></dl></div>${spark(trend.map((x) => x.r), { w: 300, h: 34 })}`, 'data-a="goCheck" role="button"')}
   </div>
-  ${goal ? `<button class="goal" data-a="more" data-v="plan"><span class="g-ic">${I.target}</span><span><small>Următorul obiectiv</small><b>${esc(goal.name)}${goal.weeks ? ` în ${goal.weeks} săptămâni` : ''}</b></span><span class="g-btn">VEZI PLANUL ${I.chev}</span><i class="g-bar" style="width:${clamp(((w.idx + 1) / w.total) * 100, 4, 100)}%"></i></button>` : ''}`;
+  ${goal ? `<button class="goal" data-a="tab" data-v="plan"><span class="g-ic">${I.target}</span><span><small>Următorul obiectiv</small><b>${esc(goal.name)}${goal.weeks ? ` în ${goal.weeks} săptămâni` : ''}</b></span><span class="g-btn">VEZI PLANUL ${I.chev}</span><i class="g-bar" style="width:${clamp(((w.idx + 1) / w.total) * 100, 4, 100)}%"></i></button>` : ''}`;
 }
 const tile = (ic, label, val, sub, go) => `<button class="tile" data-a="tab" data-v="${go}"><span class="t-ic">${I[ic]}</span><small>${label}</small><p>${val}</p><em>${sub}</em></button>`;
 
@@ -174,23 +170,13 @@ function mobBlock(sess, day) {
     <ul class="mob">${MOB.map((x, i) => `<li><button data-a="mob" data-v="${i}" class="${m[i] ? 'on' : ''}"><i>${I.check}</i>${esc(x)}</button></li>`).join('')}</ul>`);
 }
 
-/* ═════════════ NUTRIȚIE ═════════════ */
-function viewFood() {
-  const n = nutritionTargets(st); const d = st.daily[today()] || {}; const bt = bodyTrend(st); const kg = latestWeight(st);
-  const bar = (k, l, v, t, cls) => `<div class="mb"><div><b>${l}</b><span>${v} / ${t} g</span></div><i class="${cls}"><u style="width:${clamp((v / t) * 100, 0, 100)}%"></u></i></div>`;
-  return `${head('Nutriție', `${n.cut ? 'Deficit controlat' : 'Menținere'} · ${n.kcal} kcal · ${n.protein} g proteine`)}
-  ${pn('nuhero', `<img class="food big" src="assets/food.webp" alt="">${ring((d.kcal || 0) / n.kcal, { size: 150, stroke: 11, inner: `<b>${(d.kcal || 0).toLocaleString('ro-RO')}</b><small>din ${n.kcal.toLocaleString('ro-RO')} kcal</small>` })}
-    <div class="mbs">${bar('protein', 'Proteine', d.protein || 0, n.protein, 'p')}${bar('carbs', 'Carbohidrați', d.carbs || 0, n.carbs, 'c')}${bar('fat', 'Grăsimi', d.fat || 0, n.fat, 'f')}</div>`)}
-  ${pn('add', `<div class="pn-h">${I.plus}<b>Adaugă masă</b></div><div class="g4">${fld('data-nf="kcal"', '', 'kcal', '', 'numeric')}${fld('data-nf="protein"', '', 'P', 'g', 'numeric')}${fld('data-nf="carbs"', '', 'C', 'g', 'numeric')}${fld('data-nf="fat"', '', 'G', 'g', 'numeric')}</div>
-    <button class="btn pri wide" data-a="addFood">Adaugă</button>${(d.items || []).length ? `<ul class="items">${d.items.map((x, i) => `<li><span>${x.t}</span><b>${x.kcal} kcal</b><small>P${x.protein || 0} C${x.carbs || 0} G${x.fat || 0}</small><button data-a="delFood" data-v="${i}" aria-label="Șterge">${I.x}</button></li>`).join('')}</ul>` : ''}`)}
-  <div class="duo">
-    ${pn('water', `<div class="pn-h">${I.drop}<b>Apă</b></div><p class="big">${((d.water || 0) / 1000).toFixed(2)}<em>L</em></p><small class="mut">țintă ${n.water} L</small><div class="row"><button class="btn" data-a="water" data-v="250">+250 ml</button><button class="btn" data-a="water" data-v="500">+500</button></div>`)}
-    ${pn('stepsp', `<div class="pn-h">${I.steps}<b>Pași</b></div><p class="big">${(d.steps || 0).toLocaleString('ro-RO')}</p><small class="mut">țintă ${(+st.profile.steps || 10000).toLocaleString('ro-RO')}</small>${fld('data-steps="1"', '', 'Pași azi', '', 'numeric')}`)}
-  </div>
-  ${pn('weigh', `<div class="pn-h">${I.body}<b>Cântărire</b><span>dimineața, după toaletă</span></div><div class="g3">${fld('data-bw="kg"', '', kg ? String(kg) : 'kg', 'kg')}${fld('data-bw="bf"', '', 'Grăsime', '%')}<button class="btn pri" data-a="saveBody">Salvează</button></div>
-    ${st.body.length > 1 ? line([...st.body].sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-20).map((x) => +x.kg), { w: 320, h: 130, fmt: (v) => v.toFixed(1), min: Math.min(...st.body.map((x) => +x.kg)) - 2 }) : ''}
-    ${bt ? `<p class="mut sm">Ritm: <b>${bt.perWeek > 0 ? '+' : ''}${bt.perWeek.toFixed(2)} kg/săpt.</b> (${bt.pctWeek.toFixed(2)}%). Ținta sănătoasă: −0,5…−1% pe săptămână.</p>` : ''}`)}
-  <p class="disc">Țintele sunt estimate (Mifflin-St Jeor × activitate, proteine 2 g/kg). Calibrează după cântar: dacă în 2 săptămâni greutatea nu se mișcă, antrenorul îți spune cu cât să ajustezi.</p>`;
+/* ═════════════ CORP (cântărire + pași, în Analiză) ═════════════ */
+function bodyPanel() {
+  const d = st.daily[today()] || {}; const bt = bodyTrend(st); const kg = latestWeight(st);
+  return pn('weigh', `<div class="pn-h">${I.body}<b>Corp & activitate</b><span>cântărire dimineața</span></div><div class="g3">${fld('data-bw="kg"', '', kg ? String(kg) : 'kg', 'kg')}${fld('data-bw="bf"', '', 'Grăsime', '%')}<button class="btn pri" data-a="saveBody">Salvează</button></div>
+    ${st.body.length > 1 ? line([...st.body].sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-20).map((x) => +x.kg), { w: 320, h: 120, fmt: (v) => v.toFixed(1), min: Math.min(...st.body.map((x) => +x.kg)) - 2 }) : ''}
+    ${bt ? `<p class="mut sm">Ritm: <b>${bt.perWeek > 0 ? '+' : ''}${bt.perWeek.toFixed(2)} kg/săpt.</b> (${bt.pctWeek.toFixed(2)}%). Ritmul care păstrează forța: −0,5…−1% pe săptămână.</p>` : ''}
+    <div class="g2">${fld('data-steps="1"', '', d.steps ? `${d.steps} pași azi` : 'Pași azi', '', 'numeric')}<span class="mut sm" style="align-self:center">țintă ${(+st.profile.steps || 10000).toLocaleString('ro-RO')}</span></div>`);
 }
 
 /* ═════════════ ANALIZĂ ═════════════ */
@@ -202,6 +188,7 @@ function viewStats() {
   const e1s = hist.map((s) => Math.round(Math.max(...s.ex[L].sets.filter((x) => x.done).map((x) => e1rm(+x.w, +x.r, x.rir === '' ? 1 : +x.rir || 0)))));
   const vol = weekVolume(st, addDays(mon, -7)); const volNow = weekVolume(st, mon); const wl = weekLoad(st, mon);
   return `${head('Analiză', 'Datele tale, citite de antrenor')}
+  ${bodyPanel()}
   ${pn('an', `<div class="pn-h">${I.heart}<b>Pregătire · 14 zile</b></div>${line(rt.map((x) => x.r), { w: 320, h: 140, max: 100, labels: rt.map((x, i) => (i % 3 === 0 ? parseIso(x.d).getDate() : '')), band: [70, 100] })}<p class="mut sm">Banda = zona verde (≥ 70). Sub 50, antrenorul transformă ziua în recuperare.</p>`)}
   ${pn('an', `<div class="pn-h">${I.bolt}<b>Încărcare săptămânală</b><span>RPE × minute</span></div>${bars(loads, { labels: weeks.map((m) => `${m.getDate()} ${MONTHS[m.getMonth()]}`), hi: 7 })}<div class="kv"><div><small>Monotonie</small><b>${wl.monotony || '—'}</b></div><div><small>Strain</small><b>${wl.strain || '—'}</b></div><div><small>Minute</small><b>${wl.minutes}</b></div></div><p class="mut sm">Monotonia peste 2 înseamnă zile prea asemănătoare: alternează greu și ușor.</p>`)}
   ${pn('an', `<div class="pn-h">${I.dumb}<b>Forță · e1RM</b></div><div class="chips">${lifts.map((id) => `<button data-a="lift" data-v="${id}" aria-pressed="${id === L}">${esc(EX[id].name.split(' (')[0])}</button>`).join('')}</div>${line(e1s, { w: 320, h: 140, labels: hist.map((s) => parseIso(s.date).getDate()), fmt: (v) => `${v}` })}<p class="mut sm">e1RM = greutatea pe care ai putea-o ridica o dată, estimată din serii, repetări și RIR (Epley).</p>`)}
@@ -215,7 +202,7 @@ function viewMore() {
   if (sub === 'coach') return viewCoach(); if (sub === 'plan') return viewPlanMacro(); if (sub === 'lib') return viewLib(); if (sub === 'profile') return `${head('Profil')}${profileForm(false)}`; if (sub === 'data') return viewData();
   const item = (v, ic, t, s) => `<button class="mi" data-a="more" data-v="${v}"><span class="mi-ic">${I[ic]}</span><span><b>${t}</b><small>${s}</small></span>${I.chev}</button>`;
   return `${head('Mai mult')}
-  <div class="menu">${item('coach', 'brain', 'Antrenorul', 'Sfaturi, raportul săptămânii, drumul tău')}${item('plan', 'map', 'Planul', 'Macrociclu, faze, săptămâna asta')}${item('lib', 'book', 'Biblioteca', 'Principiile și sursele din care învață antrenorul')}${item('profile', 'user', 'Profil', 'Date, obiective, zile de antrenament')}${item('data', 'save', 'Date', 'Backup, import, resetare')}</div>
+  <div class="menu">${item('coach', 'brain', 'Antrenorul', 'Sfaturi, raportul săptămânii, drumul tău')}${item('lib', 'book', 'Biblioteca', 'Principiile și sursele din care învață antrenorul')}${item('profile', 'user', 'Profil', 'Date, obiective, zile de antrenament')}${item('data', 'save', 'Date', 'Backup, import, resetare')}</div>
   <p class="disc">VANTOR e un instrument de antrenament, nu un dispozitiv medical. La dureri în piept, amețeală, dureri articulare care cresc sau boală, oprește efortul și consultă un medic.</p>`;
 }
 const back = (t, s = '') => `<header class="phead sub"><button class="hexbtn" data-a="more" data-v="" aria-label="Înapoi">${I.left}</button><div><h1>${t}</h1>${s ? `<p>${s}</p>` : ''}</div></header>`;
@@ -227,10 +214,10 @@ function viewCoach() {
   <h3 class="sec">Raportul săptămânii</h3>${pn('rep', `<div class="kv"><div><small>Săpt. trecută</small><b>${R.done}/${R.planned}</b></div><div><small>Încărcare</small><b>${Math.round(R.load)}</b></div><div><small>Cardio</small><b>${R.cardioMin} min</b></div></div><div class="kv"><div><small>Săpt. asta</small><b>${Rn.done}/${Rn.planned}</b></div><div><small>Încărcare</small><b>${Math.round(Rn.load)}</b></div><div><small>Recorduri</small><b>${Rn.prs.length}</b></div></div>${R.prs.length ? `<p class="mut sm">Recorduri săptămâna trecută: ${R.prs.map((id) => esc(EX[id].name)).join(', ')}.</p>` : ''}`)}
   <h3 class="sec">Drumul tău</h3><ol class="road">${road.map((x) => `<li class="${x.now ? 'now' : ''} ${x.goal ? 'rgoal' : ''}"><i></i><div><b>${esc(x.name)}</b><small>${x.goal ? esc(x.s) : `${x.weeks} săptămâni · de la ${fmtDate(x.from)} · ${esc(x.aim || '')}`}</small></div></li>`).join('')}</ol>`;
 }
-function viewPlanMacro() {
+function viewPlanMacro(tab = false) {
   const w = weekInfo(st.profile); const M = w.macro; const wp = weekPlan(st, today());
   const h = (x) => (x.phase === 'taper' ? 0.45 : x.deload ? 0.5 : x.phase === 'base' ? 0.62 + x.mw * 0.08 : x.phase === 'strength' ? 0.72 + x.mw * 0.07 : 0.85 + x.mw * 0.04);
-  return `${back('Planul', `Ciclul ${w.cycle + 1} · săptămâna ${w.idx + 1} din ${w.total}`)}
+  return `${(tab ? head : back)('Planul', `Ciclul ${w.cycle + 1} · săptămâna ${w.idx + 1} din ${w.total}`)}
   ${pn('macro', `<div class="pn-h">${I.map}<b>Macrociclu · încărcare planificată</b></div><div class="mc">${M.weeks.map((x, i) => `<i class="${i === w.idx ? 'now' : ''} ${x.deload ? 'dl' : ''}" style="--h:${h(x)};--c:${PHASES[x.phase].color}" title="Săpt. ${i + 1}"></i>`).join('')}</div>
     <div class="phs">${Object.entries(PHASES).map(([k, p]) => { const n = M.weeks.filter((x) => x.phase === k).length; return `<div class="${w.phase === k ? 'on' : ''}" style="--c:${p.color};flex:${n}"><b>${p.short}</b><small>${n} săpt.</small></div>`; }).join('')}</div>`)}
   ${pn('phnow', `<small class="eyebrow">Faza curentă</small><h2>${PHASES[w.phase].name}</h2><p class="mut">${PHASES[w.phase].goal}.${w.deload ? ' Săptămână de deload: jumătate din serii.' : ` Săptămâna ${w.mw} din mezociclu: ${['adaptare (RIR 3)', 'acumulare (RIR 2)', 'vârf (RIR 1)'][clamp(w.mw - 1, 0, 2)]}.`}</p>`)}
@@ -333,13 +320,6 @@ const A = {
       <button class="btn pri wide" data-a="closeSheet">Gata</button></div>`);
   },
   reopen: () => { const s = getSess(); s.done = false; st.xp = Math.max(0, st.xp - (s.xp || 0)); s.xp = 0; persist(); render(true); },
-  addFood: () => {
-    const d = (st.daily[today()] ||= {}); const it = { t: new Date().toTimeString().slice(0, 5) }; document.querySelectorAll('[data-nf]').forEach((i) => { it[i.dataset.nf] = +readField(i) || 0; });
-    if (!it.kcal && (it.protein || it.carbs || it.fat)) it.kcal = Math.round(it.protein * 4 + it.carbs * 4 + it.fat * 9); if (!it.kcal) { toast('Scrie măcar caloriile'); return; }
-    (d.items ||= []).push(it); for (const k of ['kcal', 'protein', 'carbs', 'fat']) d[k] = (d[k] || 0) + (it[k] || 0); st.xp += 2; persist(); render(true); toast(`+${it.kcal} kcal`);
-  },
-  delFood: (el) => { const d = st.daily[today()]; const it = d.items.splice(+el.dataset.v, 1)[0]; for (const k of ['kcal', 'protein', 'carbs', 'fat']) d[k] = Math.max(0, (d[k] || 0) - (it[k] || 0)); persist(); render(true); },
-  water: (el) => { const d = (st.daily[today()] ||= {}); d.water = (d.water || 0) + +el.dataset.v; persist(); render(true); },
   saveBody: () => { const kg = +readField(document.querySelector('[data-bw=kg]')); const bf = +readField(document.querySelector('[data-bw=bf]')); if (!kg) { toast('Scrie greutatea'); return; } st.body = st.body.filter((b) => b.date !== today()); st.body.push({ date: today(), kg, bf: bf || null }); st.xp += 5; persist(); render(true); toast('Greutate salvată'); },
   lift: (el) => { ui.lift = el.dataset.v; render(true); },
   pSex: (el) => { keepProfile(); ui.pf.sex = el.dataset.v; render(true); },

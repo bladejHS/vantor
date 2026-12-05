@@ -1,6 +1,6 @@
 // VANTOR service worker: rețea întâi, cache ca rezervă offline.
 const V = 'vantor-v1';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/engine/util.js', 'js/engine/store.js', 'js/engine/plan.js', 'js/engine/coach.js', 'js/data/exercises.js', 'js/data/knowledge.js', 'js/ui/charts.js', 'js/ui/timer.js', 'assets/hero.webp', 'assets/avatar.webp', 'assets/food.webp', 'assets/body.webp', 'assets/icons/icon-192.png', 'manifest.webmanifest'];
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/engine/util.js', 'js/engine/store.js', 'js/engine/plan.js', 'js/engine/coach.js', 'js/data/exercises.js', 'js/data/knowledge.js', 'js/ui/charts.js', 'js/ui/timer.js', 'assets/hero.webp', 'assets/avatar.webp', 'assets/body.webp', 'assets/icons/icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

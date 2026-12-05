@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank } from '../js/engine/store.js';
 import { macro, weekInfo, dayPlan, prescribe, zones, modality, cardioFor } from '../js/engine/plan.js';
-import { readiness, afterSession, nutritionTargets, levelOf, insights, roadmap } from '../js/engine/coach.js';
+import { readiness, afterSession, levelOf, insights, roadmap } from '../js/engine/coach.js';
 import { e1rm, loadFor } from '../js/engine/util.js';
 
 const prof = { name: 'A', age: 23, sex: 'm', height: 200, weight: 125, hrRest: 62, days: 5, knees: true, start: '2026-12-07', targetWeight: 105 };
@@ -46,8 +46,8 @@ test('set progression: good recovery adds a set, big drop removes one', () => {
   afterSession(st, { date: '2026-12-08', sore: 0, ex: { bench: { sets: [{ w: 102.5, r: 8, rir: 2, done: true }] } } }); assert.equal(st.sets.bench, 1);
   afterSession(st, { date: '2026-12-15', sore: 2, ex: { bench: { sets: [{ w: 80, r: 6, rir: 0, done: true }] } } }); assert.equal(st.sets.bench, 0);
 });
-test('nutrition, levels, insights, roadmap run', () => {
-  const st = st0(); const n = nutritionTargets(st); assert.ok(n.cut && n.protein >= 200 && n.kcal > 1800);
+test('levels, insights, roadmap run', () => {
+  const st = st0();
   assert.equal(levelOf(0).level, 1); assert.equal(levelOf(400).level, 2);
   assert.ok(insights(st).length > 0); assert.ok(roadmap(st).some((x) => x.goal));
   assert.equal(zones(prof).max, 192);

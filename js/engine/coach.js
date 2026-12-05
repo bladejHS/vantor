@@ -63,18 +63,6 @@ export function afterSession(st, sess) {
   return out;
 }
 
-/* ───────── nutriție (ținte simple) ───────── */
-// Mifflin-St Jeor × activitate, deficit pentru 0,5–1% din greutate/săptămână (Garthe), proteine 2 g/kg din greutatea-țintă (Morton).
-export function nutritionTargets(st) {
-  const p = st.profile || {}; const kg = latestWeight(st) || 80; const h = +p.height || 180; const age = +p.age || 30;
-  const bmr = 10 * kg + 6.25 * h - 5 * age + (p.sex === 'f' ? -161 : 5);
-  const tdee = bmr * 1.55; const target = +p.targetWeight || kg;
-  const cut = target < kg - 1; const kcal = Math.round((cut ? tdee - Math.min(750, kg * 0.0075 * 7700 / 7) : tdee) / 10) * 10;
-  const protein = Math.round(2 * Math.min(kg, Math.max(target, kg * 0.8)));
-  const fat = Math.round((kcal * 0.27) / 9); const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
-  return { kcal: +p.kcal || kcal, protein, fat, carbs, water: Math.round(kg * 0.035 * 10) / 10, cut };
-}
-
 /* ───────── corp ───────── */
 export function bodyTrend(st) {
   const b = [...st.body].sort((a, c) => (a.date < c.date ? -1 : 1)); if (!b.length) return null;
@@ -108,13 +96,13 @@ export function insights(st) {
     const ss = st.sessions.filter((s) => s.ex?.[id]?.sets?.some((x) => x.done)).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-4);
     if (ss.length < 4) continue;
     const vals = ss.map((s) => Math.max(...s.ex[id].sets.filter((x) => x.done).map((x) => e1rm(+x.w, +x.r, +x.rir || 1))));
-    if (vals[3] <= vals[0] * 1.005) out.push({ tone: 'warn', t: `${EX[id].name}: stagnare`, s: 'Patru sesiuni fără progres. Verifică somnul și proteinele. Dacă și pregătirea e bună, schimbă intervalul de repetări sau varianta exercițiului în mezociclul următor.', r: ['rp', 'helms16'] });
+    if (vals[3] <= vals[0] * 1.005) out.push({ tone: 'warn', t: `${EX[id].name}: stagnare`, s: 'Patru sesiuni fără progres. Verifică somnul și recuperarea. Dacă și pregătirea e bună, schimbă intervalul de repetări sau varianta exercițiului în mezociclul următor.', r: ['rp', 'helms16'] });
   }
   // corp
   const bt = bodyTrend(st);
   if (bt && st.body.length >= 3) {
-    if (bt.pctWeek < -1.1) out.push({ tone: 'warn', t: 'Slăbești prea repede', s: `${bt.perWeek.toFixed(1)} kg/săptămână (${bt.pctWeek.toFixed(1)}%). Peste 1% pe săptămână riști să pierzi forță: mai adaugă ~200 kcal.`, r: ['garthe11'] });
-    else if (+p.targetWeight && +p.targetWeight < +bt.last.kg && bt.perWeek > -0.15) out.push({ tone: 'info', t: 'Greutatea stă pe loc', s: 'De două săptămâni greutatea nu scade. Scade ~150–200 kcal din carbohidrați sau grăsimi, păstrează proteinele.', r: ['garthe11', 'morton18'] });
+    if (bt.pctWeek < -1.1) out.push({ tone: 'warn', t: 'Slăbești prea repede', s: `${bt.perWeek.toFixed(1)} kg/săptămână (${bt.pctWeek.toFixed(1)}%). Peste 1% pe săptămână riști să pierzi forță și masă musculară.`, r: ['garthe11'] });
+    else if (+p.targetWeight && +p.targetWeight < +bt.last.kg && bt.perWeek > -0.15) out.push({ tone: 'info', t: 'Greutatea stă pe loc', s: 'De două săptămâni greutatea nu scade. Antrenamentul merge, deci ajustarea vine din alimentație (o poți urmări în NUTRIX).', r: ['garthe11'] });
   }
   // somn
   const sl = st.checkins.filter((c) => daysBetween(c.date, today()) < 7 && +c.sleepH).map((c) => +c.sleepH);
