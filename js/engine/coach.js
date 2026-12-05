@@ -2,13 +2,13 @@
 // Fiecare sfat are o referință (r), ca să poți vedea de unde vine.
 import { EX, MUSCLES, LANDMARKS } from '../data/exercises.js';
 import { iso, parseIso, addDays, mondayOf, mean, sd, clamp, e1rm, today, daysBetween } from './util.js';
-import { weekInfo, dayPlan, bestE1, latestWeight, THR_LADDER, VO2_LADDER, PHASES } from './plan.js';
+import { weekInfo, effWeek, dayPlan, bestE1, latestWeight, reentry, THR_LADDER, VO2_LADDER, PHASES } from './plan.js';
 
 /* ───────── pregătirea (readiness) ───────── */
 // Hooper (somn, energie, febră, stres) + dispoziție, plus HRV și pulsul de dimineață față de media ta de 7 zile (Plews).
 export function readiness(st, date = today()) {
   const c = st.checkins.find((x) => x.date === date); if (!c) return null;
-  const items = ['sleep', 'energy', 'mood'].map((k) => (+c[k] || 3)); const inv = ['sore', 'stress'].map((k) => 6 - (+c[k] || 3));
+  const items = ['sleep', 'energy', 'mood', 'will'].filter((k) => k !== 'will' || c.will).map((k) => (+c[k] || 3)); const inv = ['sore', 'stress'].map((k) => 6 - (+c[k] || 3));
   let score = mean([...items, ...inv]) * 20; const notes = []; let hrvZ = null, rhrD = null;
   const prev = st.checkins.filter((x) => x.date < date && daysBetween(x.date, date) <= 7);
   const hrvs = prev.map((x) => +x.hrv).filter((v) => v > 0).map(Math.log);
@@ -48,16 +48,20 @@ export function weekVolume(st, monday) {
 // performance: comparăm e1RM-ul de azi cu cel din sesiunea anterioară a aceluiași exercițiu
 export function afterSession(st, sess) {
   const out = [];
+  let frozen = false;
+  if (st.profile) { const w = effWeek(st, sess.date); if (st.mesoId !== w.mesoId) { st.mesoId = w.mesoId; st.sets = {}; } frozen = w.deload || w.phase === 'peak'; }
   for (const [id, e] of Object.entries(sess.ex || {})) {
     const done = (e.sets || []).filter((x) => x.done && +x.r > 0); if (!done.length) continue;
     const today1 = Math.max(...done.map((x) => e1rm(+x.w || 1, +x.r, x.rir === '' || x.rir == null ? 1 : +x.rir)));
     const before = bestE1(st, id, sess.date); const perf = !before ? 1 : today1 >= before * 1.01 ? 0 : today1 >= before * 0.97 ? 1 : today1 >= before * 0.93 ? 2 : 3;
+    if (frozen || EX[id]?.pattern === 'core' || id === 'isoKnee') continue;
     const sore = +sess.sore || 0; const cur = st.sets[id] || 0; let delta = 0;
     if (perf >= 3) delta = -1; else if (perf <= 1 && sore <= 1) delta = 1; else delta = 0;
-    st.sets[id] = clamp(cur + delta, -2, 2);
+    st.sets[id] = clamp(cur + delta, -2, 3);
     if (delta) out.push({ id, delta, perf });
   }
   const c = sess.cardio;
+  if (c?.done && c.kind === 'test' && +c.hr > 90 && st.profile) { st.profile.lthr = Math.round(+c.hr); st.profile.lthrDate = sess.date; out.push({ lthr: st.profile.lthr }); }
   if (c?.done && c.kind === 'thr') { if (c.all !== false && (+c.rpe || 7) <= 7) st.thrLevel = Math.min(THR_LADDER.length - 1, (st.thrLevel || 0) + 1); else if (c.all === false || +c.rpe >= 9) st.thrLevel = Math.max(0, (st.thrLevel || 0) - 1); }
   if (c?.done && c.kind === 'vo2') { if (c.all !== false && (+c.rpe || 8) <= 8) st.vo2Level = Math.min(VO2_LADDER.length - 1, (st.vo2Level || 0) + 1); else if (c.all === false) st.vo2Level = Math.max(0, (st.vo2Level || 0) - 1); }
   return out;
@@ -111,6 +115,16 @@ export function insights(st) {
   const tr = st.checkins.filter((c) => daysBetween(c.date, today()) < 7 && +c.hrv).map((c) => Math.log(+c.hrv));
   const tr2 = st.checkins.filter((c) => { const d = daysBetween(c.date, today()); return d >= 7 && d < 28 && +c.hrv; }).map((c) => Math.log(+c.hrv));
   if (tr.length >= 4 && tr2.length >= 7 && mean(tr) < mean(tr2) - 0.5 * (sd(tr2) || 0.05)) out.push({ tone: 'warn', t: 'HRV în scădere de o săptămână', s: 'Media pe 7 zile e sub nivelul tău obișnuit. Păstrează intensitatea mică 2–3 zile și verifică somnul și stresul.', r: ['plews13'] });
+  // supraîncărcare
+  const ot = otAlarm(st); const monIso = iso(mon);
+  if (ot.on && st.deloadWeek !== monIso) out.unshift({ tone: 'bad', t: 'Semne de supraîncărcare', s: `Dispoziție sau motivație scăzute în ${ot.low} din ultimele 5 zile${ot.rhrDev ? `, pulsul de dimineață ${ot.rhrDev > 0 ? '+' : ''}${ot.rhrDev} bpm față de normal` : ''}${ot.drops >= 2 ? ', performanța a scăzut la ultimele 2 sesiuni' : ''}. Îți propun o săptămână de descărcare acum, nu mai târziu.`, r: ['nsca', 'bompa', 'hooper95'], act: 'deload' });
+  if (st.deloadWeek === monIso) out.push({ tone: 'info', t: 'Descărcare activă', s: 'Săptămâna asta: jumătate din serii, greutăți −10%, cardio ușor. Dormi mult.', r: ['rp', 'nsca'] });
+  if (reentry(st, today())) out.push({ tone: 'info', t: 'Bine ai revenit', s: 'Ai avut o pauză de peste 10 zile. Săptămâna asta: o serie mai puțin, greutăți −10%, cardio −30%. Reantrenarea nu e mai rapidă decât antrenamentul inițial, așa că nu forța.', r: ['nsca'] });
+  if (w.test && w.phase !== 'peak') out.push({ tone: 'info', t: 'Săptămână de teste', s: 'În ziua de cardio de calitate faci testul de prag de 30 de minute. Cântărește-te dimineața și notează-ți pulsul de repaus. Greutățile de la forță arată unde ești (e1RM).', r: ['bompa', 'magness'] });
+  if (!+p.lthr) out.push({ tone: 'info', t: 'Zonele de puls sunt estimate', s: 'Până la primul test de prag, zonele vin din vârstă și pulsul de repaus. După test le calculez din pragul tău real.', r: ['nsca', 'tanaka01'] });
+  const idist = intensityDist(st);
+  if (idist.pct != null && idist.easy + idist.hard >= 120 && idist.pct < 70) out.push({ tone: 'warn', t: 'Prea mult cardio greu', s: `Doar ${idist.pct}% din minutele de cardio din ultimele 4 săptămâni au fost ușoare. Ținta e ~80%: zilele ușoare chiar ușoare, ca să ai energie pentru forță.`, r: ['magness', 'rosenblat19'] });
+  if (w.phase === 'hyp' && w.mw === w.mlen - 1 && !w.deload) out.push({ tone: 'info', t: 'Ultima săptămână grea din mezociclu', s: 'După ea vine descărcarea. La blocul următor schimbă doar exercițiile care au stagnat sau dor; cele care merg rămân.', r: ['rp'] });
   if (!out.length) out.push({ tone: 'good', t: 'Totul merge după plan', s: `${PHASES[w.phase].name}, săptămâna ${w.mw}. Respectă zonele de puls și repetările în rezervă și progresul vine singur.`, r: ['rp'] });
   return out;
 }
@@ -136,4 +150,59 @@ export function roadmap(st) {
   if (tgt && kg && tgt < kg) { const rate = bt && bt.perWeek < -0.1 ? -bt.perWeek : kg * 0.0075; steps.push({ goal: true, name: `${tgt} kg`, s: `≈ ${Math.ceil((kg - tgt) / rate)} săptămâni la ritmul ${bt && bt.perWeek < -0.1 ? 'tău actual' : 'recomandat (0,75%/săpt.)'}`, weeks: Math.ceil((kg - tgt) / rate) }); }
   if (p.event?.date) steps.push({ goal: true, name: p.event.name || 'Concurs', s: `${daysBetween(today(), p.event.date)} zile`, date: p.event.date });
   return steps;
+}
+
+/* ───────── supraîncărcare (NSCA: dispoziția e primul semn; apoi pulsul de repaus și performanța) ───────── */
+export function otAlarm(st, date = today()) {
+  const c5 = st.checkins.filter((c) => daysBetween(c.date, date) >= 0 && daysBetween(c.date, date) < 5);
+  const low = c5.filter((c) => +c.mood <= 2 || (+c.will && +c.will <= 2) || (+c.energy <= 2)).length;
+  const base = st.checkins.filter((c) => { const d = daysBetween(c.date, date); return d >= 7 && d < 35 && +c.rhr; }).map((c) => +c.rhr);
+  const rec = c5.map((c) => +c.rhr).filter(Boolean);
+  const rhrDev = base.length >= 5 && rec.length >= 2 ? mean(rec) - mean(base) : 0;
+  // performanța: e1RM la ultimele 2 sesiuni sub cea anterioară, la exercițiile principale
+  let drops = 0;
+  const recent = st.sessions.filter((s) => s.done && daysBetween(s.date, date) >= 0 && daysBetween(s.date, date) < 14).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-2);
+  for (const s of recent) { let d = 0, n = 0; for (const [id, e] of Object.entries(s.ex || {})) { const ds = (e.sets || []).filter((x) => x.done && +x.r > 0); if (!ds.length || EX[id]?.pattern === 'iso') continue; const b = bestE1(st, id, s.date); if (!b) continue; n++; const t = Math.max(...ds.map((x) => e1rm(+x.w || 1, +x.r, x.rir === '' || x.rir == null ? 1 : +x.rir))); if (t < b * 0.95) d++; } if (n && d / n >= 0.5) drops++; }
+  const mood = low >= 3; const physio = Math.abs(rhrDev) >= 5 || drops >= 2;
+  return { on: mood && physio, mood, low, rhrDev: Math.round(rhrDev), drops };
+}
+
+/* ───────── distribuția intensității (Magness/Seiler: ~80% ușor) ───────── */
+const EASY = ['z2after', 'easy', 'long', 'recovery']; const HARD = ['thr', 'vo2', 'sprint', 'test'];
+export function intensityDist(st, weeks = 4, ref = today()) {
+  const ss = st.sessions.filter((s) => s.cardio?.done && daysBetween(s.date, ref) >= 0 && daysBetween(s.date, ref) < weeks * 7);
+  const e = ss.filter((s) => EASY.includes(s.cardio.kind)).reduce((a, s) => a + (+s.cardio.min || 0), 0);
+  const h = ss.filter((s) => HARD.includes(s.cardio.kind)).reduce((a, s) => a + (+s.cardio.min || 0), 0);
+  return { easy: e, hard: h, pct: e + h ? Math.round((e / (e + h)) * 100) : null };
+}
+/** Tonajul săptămânii (kg × repetări, la ganterele kg/mână ×2). */
+export function tonnage(st, monday) {
+  const days = Array.from({ length: 7 }, (_, i) => iso(addDays(monday, i)));
+  return Math.round(st.sessions.filter((s) => days.includes(s.date)).reduce((a, s) => a + Object.entries(s.ex || {}).reduce((b, [id, e]) => b + (e.sets || []).filter((x) => x.done).reduce((c, x) => c + (+x.w || 0) * (+x.r || 0) * (EX[id]?.kind === 'db' ? 2 : 1), 0), 0), 0));
+}
+/** Forța relativă alometrică (Bompa): e1RM × greutate^−0,67, comparabilă între greutăți corporale diferite. */
+export const relStrength = (e1, kg) => (e1 && kg ? Math.round(e1 * Math.pow(kg, -0.67) * 100) / 100 : 0);
+
+/** Raportul blocului (mezociclul curent sau cel încheiat): ce a mers, ce nu. */
+export function blockReport(st, date = today(), prev = false) {
+  const p = st.profile; if (!p) return null;
+  const w = weekInfo(p, date); const M = w.macro; const start = parseIso(M.start); const cyc = w.cycle * M.weeks.length;
+  let meso = w.meso; if (prev) meso = Math.max(0, meso - 1); if (prev && w.meso === 0) return null;
+  const idxs = M.weeks.map((x, i) => (x.meso === meso ? i : -1)).filter((i) => i >= 0);
+  const from = iso(addDays(start, (cyc + idxs[0]) * 7)); const to = iso(addDays(start, (cyc + idxs.at(-1) + 1) * 7 - 1));
+  const ss = st.sessions.filter((s) => s.date >= from && s.date <= to && s.date <= date);
+  let planned = 0; for (let d = parseIso(from); iso(d) <= to && iso(d) <= date; d = addDays(d, 1)) if (!dayPlan(st, iso(d)).rest) planned++;
+  const done = ss.filter((s) => s.done).length;
+  const lifts = {};
+  for (const id of ['hackSquat', 'legPress', 'rdl', 'hipThrust', 'bench', 'machinePress', 'pullup', 'latPull']) {
+    const xs = ss.filter((s) => s.ex?.[id]?.sets?.some((x) => x.done)).sort((a, b) => (a.date < b.date ? -1 : 1));
+    if (xs.length < 2) continue; const v = (s) => Math.max(...s.ex[id].sets.filter((x) => x.done).map((x) => e1rm(+x.w, +x.r, x.rir === '' || x.rir == null ? 1 : +x.rir)));
+    lifts[id] = { a: Math.round(v(xs[0])), b: Math.round(v(xs.at(-1))), pct: Math.round(((v(xs.at(-1)) - v(xs[0])) / v(xs[0])) * 1000) / 10 };
+  }
+  const bw = [...st.body].filter((b) => b.date >= from && b.date <= to).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const id = intensityDist(st, Math.ceil((daysBetween(from, to) + 1) / 7), to < date ? to : date);
+  const hardSets = ss.reduce((a, s) => a + Object.values(s.ex || {}).reduce((b, e) => b + (e.sets || []).filter((x) => x.done).length, 0), 0);
+  const vals = Object.values(lifts); const up = vals.filter((x) => x.pct > 1).length; const dn = vals.filter((x) => x.pct < -2).length;
+  const verdict = !done ? 'Încă nu sunt date pentru bloc.' : done / Math.max(1, planned) < 0.7 ? 'Consecvența e problema principală: sub 70% din sesiuni făcute. Mai bine un plan pe mai puține zile, dar complet.' : dn > up ? 'Forța a scăzut la mai multe exerciții: în blocul următor pornește cu volumul de jos și verifică somnul și deficitul caloric.' : up ? 'Progres la majoritatea exercițiilor: păstrează exercițiile care merg, schimbă-le doar pe cele stagnante sau dureroase.' : 'Stabil: dacă blocul următor e tot fără progres, schimbă intervalul de repetări sau varianta exercițiului.';
+  return { phase: M.weeks[idxs[0]].phase, from, to, planned, done, pct: planned ? Math.round((done / planned) * 100) : 0, lifts, kg: bw.length > 1 ? Math.round((+bw.at(-1).kg - +bw[0].kg) * 10) / 10 : null, easyPct: id.pct, cardioMin: id.easy + id.hard, sets: hardSets, verdict };
 }

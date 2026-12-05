@@ -283,3 +283,19 @@ a { color: var(--v2); }
 .rc { grid-template-columns: 88px 1fr; gap: 8px; } .recov dd { font-size: 16px; } .recov dt { font-size: 10px; }
 .nutri, .recov { padding: 12px 10px; }
 .phs small { white-space: nowrap; } .phs > div { overflow: hidden; }
+
+/* v2: hipertrofie-forță-cardio */
+.dh-f { margin-top: 10px; font-size: 14px; line-height: 1.45; color: var(--mut); }
+.wu { margin: 0; padding: 0 14px 14px 34px; font-size: 13.5px; line-height: 1.6; color: var(--mut); }
+.phl { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.6; color: var(--mut); }
+.phl { padding-left: 20px; }
+.wset { display: block; margin-top: 3px; font-size: 12px; color: var(--mut); opacity: .85; }
+.ex.tendon .role, .role.tendon { background: rgba(34, 211, 238, .12); color: #67E8F9; }
+.dist { height: 8px; margin: 12px 0 4px; background: rgba(239, 68, 68, .35); border-radius: 4px; overflow: hidden; }
+.dist i { display: block; height: 100%; background: #6366F1; }
+.bl { list-style: none; margin: 10px 0 6px; padding: 0; font-size: 13.5px; }
+.bl li { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, .06); }
+.bl li span { flex: 1; color: var(--mut); }
+.bl li em { font-style: normal; min-width: 52px; text-align: right; }
+.bl li em.ok { color: #34D399; } .bl li em.bad { color: #F87171; }
+.why.bn { margin: 0 14px 10px; padding: 8px 10px; background: rgba(34, 211, 238, .07); border-left: 2px solid #22D3EE; }

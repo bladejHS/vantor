@@ -13,6 +13,9 @@ export const EX = {
   legCurl: { name: 'Leg Curl', kind: 'mc', pattern: 'iso', muscles: { hams: 1 }, knee: 0, alt: ['dbRdl'], cue: 'Controlează coborârea 2–3 s, nu ridica bazinul.' },
   legExt: { name: 'Leg Extension', kind: 'mc', pattern: 'iso', muscles: { quads: 1 }, knee: 1, alt: ['legPress'], cue: 'Amplitudine fără durere, pauză 1 s sus, coborâre lentă.' },
   splitSquat: { name: 'Split Squat (sprijinit)', kind: 'db', pattern: 'lunge', muscles: { quads: 0.75, glutes: 0.75 }, knee: 2, alt: ['legPress'], cue: 'Ține-te de un suport, coboară vertical, genunchiul din spate spre sol.' },
+  hipAbd: { name: 'Hip Abduction (aparat)', kind: 'mc', pattern: 'iso', muscles: { glutes: 0.75 }, knee: 0, alt: ['cableAbd'], cue: 'Trunchiul ușor aplecat în față, împinge genunchii în afară, pauză 1 s. Fesierul mijlociu ține genunchiul pe linie la mers și alergare.' },
+  cableAbd: { name: 'Cable Hip Abduction', kind: 'mc', pattern: 'iso', muscles: { glutes: 0.75 }, knee: 0, alt: ['hipAbd'], cue: 'Piciorul de sprijin ușor îndoit, ridică lateral fără să rotești bazinul.' },
+  isoKnee: { name: 'Izometrie cvadriceps (wall sit / Spanish squat)', kind: 'bw', pattern: 'iso', muscles: { quads: 0.25 }, knee: 0, alt: ['legExt'], cue: 'Protocol pentru tendonul rotulian: 5 serii × 4 contracții de 3 s, aproape maximal (~90% din efort), 2 min pauză. Unghi fără durere (de obicei 60–70° la genunchi). Durerea în timpul exercițiului trebuie să rămână ≤ 3/10.', timed: true },
   calf: { name: 'Calf Raise', kind: 'mc', pattern: 'iso', muscles: { calves: 1 }, knee: 0, alt: [], cue: 'Întindere completă jos 1 s, sus pe vârfuri 1 s. Tendonul lui Ahile se întărește pentru alergare.' },
   // împins
   bench: { name: 'Bench Press', kind: 'bb', pattern: 'hpush', muscles: { chest: 1, triceps: 0.5, delts: 0.25 }, knee: 0, alt: ['dbBench', 'machinePress'], cue: 'Omoplații strânși și coborâți, bara atinge pieptul jos, picioarele împing în sol.' },
@@ -54,6 +57,6 @@ export const MUSCLES = {
 // literatura de hipertrofie, coborâte pentru că alergarea consumă din capacitatea de recuperare
 // (Israetel et al., Scientific Principles of Hypertrophy Training — reperele MV/MEV/MRV; reducere pentru sport).
 export const LANDMARKS = {
-  quads: { mev: 6, mrv: 14 }, hams: { mev: 4, mrv: 12 }, glutes: { mev: 2, mrv: 12 }, calves: { mev: 6, mrv: 14 },
+  quads: { mev: 6, mrv: 16 }, hams: { mev: 4, mrv: 12 }, glutes: { mev: 2, mrv: 12 }, calves: { mev: 6, mrv: 14 },
   chest: { mev: 8, mrv: 18 }, back: { mev: 8, mrv: 20 }, delts: { mev: 6, mrv: 20 }, triceps: { mev: 4, mrv: 14 }, biceps: { mev: 6, mrv: 16 }, core: { mev: 4, mrv: 14 },
 };
